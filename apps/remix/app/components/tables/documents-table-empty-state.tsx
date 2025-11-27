@@ -5,16 +5,19 @@ import { match } from 'ts-pattern';
 
 import { ExtendedDocumentStatus } from '@documenso/prisma/types/extended-document-status';
 
-export type DocumentsTableEmptyStateProps = { status: ExtendedDocumentStatus };
+export type DocumentsTableEmptyStateProps = {
+  status: ExtendedDocumentStatus;
+  isOnlyMyDocuments?: boolean;
+};
 
-export const DocumentsTableEmptyState = ({ status }: DocumentsTableEmptyStateProps) => {
+export const DocumentsTableEmptyState = ({
+  status,
+  isOnlyMyDocuments,
+}: DocumentsTableEmptyStateProps) => {
   const { _ } = useLingui();
 
-  const {
-    title,
-    message,
-    icon: Icon,
-  } = match(status)
+  // Get base state based on status
+  let baseState = match(status)
     .with(ExtendedDocumentStatus.COMPLETED, () => ({
       title: msg`Nothing to do`,
       message: msg`There are no completed documents yet. Documents that you have created or received will appear here once completed.`,
@@ -36,9 +39,19 @@ export const DocumentsTableEmptyState = ({ status }: DocumentsTableEmptyStatePro
       icon: CheckCircle2,
     }));
 
+  // Modify state if "Only my documents" filter is enabled
+  if (isOnlyMyDocuments) {
+    baseState = {
+      ...baseState,
+      message: msg`There are no documents that you have created or sent. Try disabling the "Only my documents" filter to see all documents.`,
+    };
+  }
+
+  const { title, message, icon: Icon } = baseState;
+
   return (
     <div
-      className="text-muted-foreground/60 flex h-60 flex-col items-center justify-center gap-y-4"
+      className="flex h-60 flex-col items-center justify-center gap-y-4 text-muted-foreground/60"
       data-testid="empty-document-state"
     >
       <Icon className="h-12 w-12" strokeWidth={1.5} />

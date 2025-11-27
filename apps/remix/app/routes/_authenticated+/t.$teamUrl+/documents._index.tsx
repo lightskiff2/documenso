@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { Trans } from '@lingui/react/macro';
-import { EnvelopeType } from '@prisma/client';
-import { FolderType, OrganisationType } from '@prisma/client';
-import { useParams, useSearchParams } from 'react-router';
-import { Link } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { z } from 'zod';
 
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
+import { useSession } from '@documenso/lib/client-only/providers/session';
 import { formatAvatarUrl } from '@documenso/lib/utils/avatars';
 import { parseToIntegerArray } from '@documenso/lib/utils/params';
 import { formatDocumentsPath } from '@documenso/lib/utils/teams';
+import { EnvelopeType, FolderType, OrganisationType } from '@documenso/prisma/client';
 import { ExtendedDocumentStatus } from '@documenso/prisma/types/extended-document-status';
 import { trpc } from '@documenso/trpc/react';
 import type { TFindDocumentsInternalResponse } from '@documenso/trpc/server/document-router/find-documents-internal.types';
 import { ZFindDocumentsInternalRequestSchema } from '@documenso/trpc/server/document-router/find-documents-internal.types';
 import { Avatar, AvatarFallback, AvatarImage } from '@documenso/ui/primitives/avatar';
 import { Tabs, TabsList, TabsTrigger } from '@documenso/ui/primitives/tabs';
+import { Toggle } from '@documenso/ui/primitives/toggle';
 
 import { DocumentMoveToFolderDialog } from '~/components/dialogs/document-move-to-folder-dialog';
 import { DocumentSearch } from '~/components/general/document/document-search';
@@ -50,6 +51,8 @@ export default function DocumentsPage() {
 
   const { folderId } = useParams();
   const [searchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   const [isMovingDocument, setIsMovingDocument] = useState(false);
   const [documentToMove, setDocumentToMove] = useState<number | null>(null);
@@ -63,15 +66,43 @@ export default function DocumentsPage() {
     [ExtendedDocumentStatus.ALL]: 0,
   });
 
+  // Get current user ID
+  const { user } = useSession();
+  const currentUserId = user?.id;
+
   const findDocumentSearchParams = useMemo(
     () => ZSearchParamsSchema.safeParse(Object.fromEntries(searchParams.entries())).data || {},
     [searchParams],
   );
 
+  // Check if "Only my documents" toggle is enabled
+  const isOnlyMyDocuments = useMemo(() => {
+    const senderIds = findDocumentSearchParams.senderIds || [];
+    return senderIds.length === 1 && senderIds[0] === Number(currentUserId);
+  }, [findDocumentSearchParams.senderIds, currentUserId]);
+
   const { data, isLoading, isLoadingError } = trpc.document.findDocumentsInternal.useQuery({
     ...findDocumentSearchParams,
     folderId,
   });
+
+  // Handle toggle change
+  const handleOnlyMyDocumentsToggle = (pressed: boolean) => {
+    if (!pathname) return;
+
+    const params = new URLSearchParams(searchParams.toString());
+
+    if (pressed && currentUserId) {
+      params.set('senderIds', currentUserId.toString());
+    } else {
+      params.delete('senderIds');
+    }
+
+    // Reset to first page
+    params.delete('page');
+
+    void navigate(`${pathname}?${params.toString()}`, { preventScrollReset: true });
+  };
 
   const getTabHref = (value: keyof typeof ExtendedDocumentStatus) => {
     const params = new URLSearchParams(searchParams);
@@ -116,9 +147,9 @@ export default function DocumentsPage() {
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-8">
           <div className="flex flex-row items-center">
-            <Avatar className="dark:border-border mr-3 h-12 w-12 border-2 border-solid border-white">
+            <Avatar className="mr-3 h-12 w-12 border-2 border-solid border-white dark:border-border">
               {team.avatarImageId && <AvatarImage src={formatAvatarUrl(team.avatarImageId)} />}
-              <AvatarFallback className="text-muted-foreground text-xs">
+              <AvatarFallback className="text-xs text-muted-foreground">
                 {team.name.slice(0, 1)}
               </AvatarFallback>
             </Avatar>
@@ -148,7 +179,7 @@ export default function DocumentsPage() {
                   .map((value) => (
                     <TabsTrigger
                       key={value}
-                      className="hover:text-foreground min-w-[60px]"
+                      className="min-w-[60px] hover:text-foreground"
                       value={value}
                       asChild
                     >
@@ -172,6 +203,14 @@ export default function DocumentsPage() {
             <div className="flex w-48 flex-wrap items-center justify-between gap-x-2 gap-y-4">
               <DocumentSearch initialValue={findDocumentSearchParams.query} />
             </div>
+
+            {/* Only my documents toggle */}
+            <div className="flex items-center gap-x-2">
+              <Toggle pressed={isOnlyMyDocuments} onPressedChange={handleOnlyMyDocumentsToggle} />
+              <span className="text-sm font-medium">
+                <Trans>Only my documents</Trans>
+              </span>
+            </div>
           </div>
         </div>
 
@@ -180,6 +219,7 @@ export default function DocumentsPage() {
             {data && data.count === 0 ? (
               <DocumentsTableEmptyState
                 status={findDocumentSearchParams.status || ExtendedDocumentStatus.ALL}
+                isOnlyMyDocuments={isOnlyMyDocuments}
               />
             ) : (
               <DocumentsTable
