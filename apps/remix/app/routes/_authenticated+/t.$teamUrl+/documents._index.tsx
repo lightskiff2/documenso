@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { Trans } from '@lingui/react/macro';
-import { EnvelopeType } from '@prisma/client';
-import { FolderType, OrganisationType } from '@prisma/client';
+import { EnvelopeType, FolderType, OrganisationType } from '@documenso/prisma/client';
 import { useParams, useSearchParams } from 'react-router';
 import { Link } from 'react-router';
 import { z } from 'zod';
 
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
+import { useSession } from '@documenso/lib/client-only/providers/session';
 import { formatAvatarUrl } from '@documenso/lib/utils/avatars';
 import { parseToIntegerArray } from '@documenso/lib/utils/params';
 import { formatDocumentsPath } from '@documenso/lib/utils/teams';
@@ -17,6 +17,7 @@ import type { TFindDocumentsInternalResponse } from '@documenso/trpc/server/docu
 import { ZFindDocumentsInternalRequestSchema } from '@documenso/trpc/server/document-router/find-documents-internal.types';
 import { Avatar, AvatarFallback, AvatarImage } from '@documenso/ui/primitives/avatar';
 import { Tabs, TabsList, TabsTrigger } from '@documenso/ui/primitives/tabs';
+import { Toggle } from '@documenso/ui/primitives/toggle';
 
 import { DocumentMoveToFolderDialog } from '~/components/dialogs/document-move-to-folder-dialog';
 import { DocumentSearch } from '~/components/general/document/document-search';
@@ -47,9 +48,36 @@ const ZSearchParamsSchema = ZFindDocumentsInternalRequestSchema.pick({
 export default function DocumentsPage() {
   const organisation = useCurrentOrganisation();
   const team = useCurrentTeam();
+  const { user } = useSession();
 
   const { folderId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [onlyMyDocuments, setOnlyMyDocuments] = useState(false);
+
+  useEffect(() => {
+    const senderIds = searchParams.get('senderIds');
+    if (senderIds) {
+      const ids = parseToIntegerArray(senderIds);
+      setOnlyMyDocuments(ids.includes(user.id));
+    }
+  }, [searchParams, user.id]);
+
+  const handleToggleOnlyMyDocuments = () => {
+    const newOnlyMyDocuments = !onlyMyDocuments;
+    setOnlyMyDocuments(newOnlyMyDocuments);
+
+    const newSearchParams = new URLSearchParams(searchParams);
+    newSearchParams.delete('page');
+
+    if (newOnlyMyDocuments) {
+      newSearchParams.set('senderIds', user.id.toString());
+    } else {
+      newSearchParams.delete('senderIds');
+    }
+
+    setSearchParams(newSearchParams);
+  };
 
   const [isMovingDocument, setIsMovingDocument] = useState(false);
   const [documentToMove, setDocumentToMove] = useState<number | null>(null);
@@ -73,7 +101,7 @@ export default function DocumentsPage() {
     folderId,
   });
 
-  const getTabHref = (value: keyof typeof ExtendedDocumentStatus) => {
+  const getTabHref = (value: string) => {
     const params = new URLSearchParams(searchParams);
 
     params.set('status', value);
@@ -172,6 +200,14 @@ export default function DocumentsPage() {
             <div className="flex w-48 flex-wrap items-center justify-between gap-x-2 gap-y-4">
               <DocumentSearch initialValue={findDocumentSearchParams.query} />
             </div>
+
+            <Toggle
+              pressed={onlyMyDocuments}
+              onPressedChange={handleToggleOnlyMyDocuments}
+              className="flex items-center gap-2"
+            >
+              <Trans>Only my documents</Trans>
+            </Toggle>
           </div>
         </div>
 
@@ -180,6 +216,7 @@ export default function DocumentsPage() {
             {data && data.count === 0 ? (
               <DocumentsTableEmptyState
                 status={findDocumentSearchParams.status || ExtendedDocumentStatus.ALL}
+                onlyMyDocuments={onlyMyDocuments}
               />
             ) : (
               <DocumentsTable
