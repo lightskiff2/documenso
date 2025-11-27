@@ -5,27 +5,57 @@ import { match } from 'ts-pattern';
 
 import { ExtendedDocumentStatus } from '@documenso/prisma/types/extended-document-status';
 
-export type DocumentsTableEmptyStateProps = { status: ExtendedDocumentStatus };
+export type DocumentsTableEmptyStateProps = { status: ExtendedDocumentStatus; onlyMyDocuments?: boolean };
 
-export const DocumentsTableEmptyState = ({ status }: DocumentsTableEmptyStateProps) => {
+export const DocumentsTableEmptyState = ({ status, onlyMyDocuments }: DocumentsTableEmptyStateProps) => {
   const { _ } = useLingui();
 
   const {
     title,
     message,
     icon: Icon,
-  } = match(status)
-    .with(ExtendedDocumentStatus.COMPLETED, () => ({
+  } = match([status, onlyMyDocuments])
+    .with([ExtendedDocumentStatus.ALL, true], () => ({
+      title: msg`No documents found`,
+      message: msg`Current filter conditions have no documents, try clearing the filter.`,
+      icon: Bird,
+    }))
+    .with([ExtendedDocumentStatus.COMPLETED, true], () => ({
+      title: msg`No completed documents found`,
+      message: msg`Current filter conditions have no completed documents, try clearing the filter.`,
+      icon: CheckCircle2,
+    }))
+    .with([ExtendedDocumentStatus.DRAFT, true], () => ({
+      title: msg`No drafts found`,
+      message: msg`Current filter conditions have no drafts, try clearing the filter.`,
+      icon: CheckCircle2,
+    }))
+    .with([ExtendedDocumentStatus.INBOX, true], () => ({
+      title: msg`No inbox documents found`,
+      message: msg`Current filter conditions have no inbox documents, try clearing the filter.`,
+      icon: CheckCircle2,
+    }))
+    .with([ExtendedDocumentStatus.PENDING, true], () => ({
+      title: msg`No pending documents found`,
+      message: msg`Current filter conditions have no pending documents, try clearing the filter.`,
+      icon: CheckCircle2,
+    }))
+    .with([ExtendedDocumentStatus.REJECTED, true], () => ({
+      title: msg`No rejected documents found`,
+      message: msg`Current filter conditions have no rejected documents, try clearing the filter.`,
+      icon: CheckCircle2,
+    }))
+    .with([ExtendedDocumentStatus.COMPLETED, false], () => ({
       title: msg`Nothing to do`,
       message: msg`There are no completed documents yet. Documents that you have created or received will appear here once completed.`,
       icon: CheckCircle2,
     }))
-    .with(ExtendedDocumentStatus.DRAFT, () => ({
+    .with([ExtendedDocumentStatus.DRAFT, false], () => ({
       title: msg`No active drafts`,
       message: msg`There are no active drafts at the current moment. You can upload a document to start drafting.`,
       icon: CheckCircle2,
     }))
-    .with(ExtendedDocumentStatus.ALL, () => ({
+    .with([ExtendedDocumentStatus.ALL, false], () => ({
       title: msg`We're all empty`,
       message: msg`You have not yet created or received any documents. To create a document please upload one.`,
       icon: Bird,

@@ -15,6 +15,11 @@ import {
 } from './schema';
 
 export const profileRouter = router({
+  getCurrentUser: authenticatedProcedure
+    .query(async ({ ctx }) => {
+      return ctx.user;
+    }),
+
   findUserSecurityAuditLogs: authenticatedProcedure
     .input(ZFindUserSecurityAuditLogsSchema)
     .query(async ({ input, ctx }) => {
